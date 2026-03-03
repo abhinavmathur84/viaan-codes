@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Breakout – Viaan's Games</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f1a;
+      color: #e0e0f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    nav {
+      width: 100%;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #1a1a3e;
+      border-bottom: 1px solid #2e2e50;
+    }
+
+    nav a { color: #a78bfa; text-decoration: none; font-weight: 600; font-size: 0.95rem; }
+    nav a:hover { text-decoration: underline; }
+    nav span { color: #475569; }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      margin: 32px 0 6px;
+      background: linear-gradient(135deg, #f59e0b, #f87171);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .info-bar {
+      display: flex;
+      gap: 32px;
+      margin-bottom: 16px;
+      font-size: 1rem;
+      color: #94a3b8;
+    }
+
+    .info-bar span { font-weight: 700; color: #f1f5f9; }
+
+    .wrapper {
+      position: relative;
+    }
+
+    canvas {
+      border: 2px solid #2e2e50;
+      border-radius: 12px;
+      background: #12122a;
+      display: block;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(15,15,26,0.88);
+      border-radius: 12px;
+    }
+
+    .overlay h2 { font-size: 2rem; color: #f1f5f9; }
+    .overlay p  { color: #94a3b8; font-size: 1rem; text-align: center; }
+
+    button {
+      margin-top: 8px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 32px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.85; }
+
+    .controls {
+      margin-top: 14px;
+      color: #475569;
+      font-size: 0.85rem;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    .touch-controls {
+      display: none;
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .touch-controls button {
+      margin: 0;
+      width: 80px;
+      height: 52px;
+      font-size: 1.4rem;
+      padding: 0;
+      border-radius: 8px;
+    }
+
+    @media (max-width: 600px) {
+      canvas { width: 340px !important; height: 480px !important; }
+      .touch-controls { display: flex; }
+      .controls { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="index.html">← All Games</a>
+  <span>/</span>
+  <span>Breakout</span>
+</nav>
+
+<h1>🧱 Breakout</h1>
+
+<div class="info-bar">
+  Score: <span id="score">0</span>&nbsp;&nbsp;|&nbsp;&nbsp;Lives: <span id="lives">3</span>&nbsp;&nbsp;|&nbsp;&nbsp;Level: <span id="level">1</span>
+</div>
+
+<div class="wrapper">
+  <canvas id="c" width="480" height="560"></canvas>
+  <div class="overlay" id="overlay">
+    <h2>Breakout</h2>
+    <p>Smash all the bricks!<br>Mouse / arrow keys to move the paddle.</p>
+    <button id="btn">Start Game</button>
+  </div>
+</div>
+
+<div class="controls">
+  Mouse or ← → arrow keys to move &nbsp;·&nbsp; P to pause
+</div>
+
+<div class="touch-controls">
+  <button id="left-btn">◀</button>
+  <button id="right-btn">▶</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('c');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  const BRICK_ROWS = 5, BRICK_COLS = 9;
+  const BRICK_W = 44, BRICK_H = 18, BRICK_GAP = 6;
+  const BRICK_OFFSET_X = (W - (BRICK_COLS * (BRICK_W + BRICK_GAP) - BRICK_GAP)) / 2;
+  const BRICK_OFFSET_Y = 52;
+
+  const PADDLE_W = 90, PADDLE_H = 12, PADDLE_Y = H - 50;
+  const BALL_R = 8;
+
+  const COLORS = ['#f87171','#fb923c','#fbbf24','#34d399','#60a5fa'];
+
+  let bricks, ball, paddle, lives, score, level, state, raf;
+  let keys = {};
+  let mouseX = W / 2;
+  let touchLeft = false, touchRight = false;
+
+  function initLevel(lvl) {
+    bricks = [];
+    for (let r = 0; r < BRICK_ROWS; r++) {
+      for (let c = 0; c < BRICK_COLS; c++) {
+        bricks.push({
+          x: BRICK_OFFSET_X + c * (BRICK_W + BRICK_GAP),
+          y: BRICK_OFFSET_Y + r * (BRICK_H + BRICK_GAP),
+          alive: true,
+          color: COLORS[r % COLORS.length]
+        });
+      }
+    }
+    const spd = 3.8 + (lvl - 1) * 0.5;
+    ball = { x: W/2, y: H/2, vx: spd * (Math.random() < 0.5 ? 1 : -1), vy: -spd };
+    paddle = { x: W/2 - PADDLE_W/2 };
+  }
+
+  function startGame() {
+    score = 0; lives = 3; level = 1;
+    document.getElementById('score').textContent = 0;
+    document.getElementById('lives').textContent = 3;
+    document.getElementById('level').textContent = 1;
+    initLevel(1);
+    state = 'playing';
+    document.getElementById('overlay').style.display = 'none';
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(gameLoop);
+  }
+
+  function gameLoop() {
+    if (state !== 'playing') return;
+    update();
+    draw();
+    raf = requestAnimationFrame(gameLoop);
+  }
+
+  function update() {
+    // Paddle movement
+    const speed = 7;
+    if (keys['ArrowLeft']  || touchLeft)  paddle.x = Math.max(0, paddle.x - speed);
+    if (keys['ArrowRight'] || touchRight) paddle.x = Math.min(W - PADDLE_W, paddle.x + speed);
+
+    // Mouse control
+    const targetX = mouseX - PADDLE_W / 2;
+    const clamped = Math.max(0, Math.min(W - PADDLE_W, targetX));
+    // Smooth follow
+    paddle.x += (clamped - paddle.x) * 0.25;
+
+    // Ball movement
+    ball.x += ball.vx;
+    ball.y += ball.vy;
+
+    // Wall bounces
+    if (ball.x - BALL_R < 0) { ball.x = BALL_R; ball.vx = Math.abs(ball.vx); }
+    if (ball.x + BALL_R > W) { ball.x = W - BALL_R; ball.vx = -Math.abs(ball.vx); }
+    if (ball.y - BALL_R < 0) { ball.y = BALL_R; ball.vy = Math.abs(ball.vy); }
+
+    // Paddle collision
+    if (
+      ball.y + BALL_R > PADDLE_Y &&
+      ball.y + BALL_R < PADDLE_Y + PADDLE_H + 4 &&
+      ball.x > paddle.x - BALL_R &&
+      ball.x < paddle.x + PADDLE_W + BALL_R &&
+      ball.vy > 0
+    ) {
+      ball.vy = -Math.abs(ball.vy);
+      // Add angle based on hit position
+      const rel = (ball.x - (paddle.x + PADDLE_W / 2)) / (PADDLE_W / 2);
+      ball.vx = rel * 5;
+      // Keep speed consistent
+      const spd = Math.sqrt(ball.vx**2 + ball.vy**2);
+      const target = 3.8 + (level - 1) * 0.5;
+      ball.vx = (ball.vx / spd) * target;
+      ball.vy = (ball.vy / spd) * target;
+    }
+
+    // Brick collision
+    for (const b of bricks) {
+      if (!b.alive) continue;
+      if (
+        ball.x + BALL_R > b.x && ball.x - BALL_R < b.x + BRICK_W &&
+        ball.y + BALL_R > b.y && ball.y - BALL_R < b.y + BRICK_H
+      ) {
+        b.alive = false;
+        score += 10;
+        document.getElementById('score').textContent = score;
+
+        // Determine bounce direction
+        const overlapL = (ball.x + BALL_R) - b.x;
+        const overlapR = (b.x + BRICK_W) - (ball.x - BALL_R);
+        const overlapT = (ball.y + BALL_R) - b.y;
+        const overlapB = (b.y + BRICK_H) - (ball.y - BALL_R);
+        const minH = Math.min(overlapL, overlapR);
+        const minV = Math.min(overlapT, overlapB);
+        if (minH < minV) ball.vx = -ball.vx;
+        else ball.vy = -ball.vy;
+        break;
+      }
+    }
+
+    // Check cleared
+    if (bricks.every(b => !b.alive)) {
+      level++;
+      document.getElementById('level').textContent = level;
+      initLevel(level);
+    }
+
+    // Ball fell off
+    if (ball.y - BALL_R > H) {
+      lives--;
+      document.getElementById('lives').textContent = lives;
+      if (lives <= 0) {
+        endGame(false);
+      } else {
+        // Reset ball
+        const spd = 3.8 + (level - 1) * 0.5;
+        ball = { x: W/2, y: H - 120, vx: spd * (Math.random() < 0.5 ? 1 : -1), vy: -spd };
+      }
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#12122a';
+    ctx.fillRect(0, 0, W, H);
+
+    // Bricks
+    bricks.forEach(b => {
+      if (!b.alive) return;
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, BRICK_W, BRICK_H, 4);
+      ctx.fill();
+      // Shine
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(b.x + 4, b.y + 3, BRICK_W - 8, 4);
+    });
+
+    // Paddle
+    const grad = ctx.createLinearGradient(paddle.x, 0, paddle.x + PADDLE_W, 0);
+    grad.addColorStop(0, '#6366f1');
+    grad.addColorStop(1, '#8b5cf6');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(paddle.x, PADDLE_Y, PADDLE_W, PADDLE_H, 6);
+    ctx.fill();
+
+    // Ball
+    const ballGrad = ctx.createRadialGradient(ball.x - 2, ball.y - 2, 1, ball.x, ball.y, BALL_R);
+    ballGrad.addColorStop(0, '#ffffff');
+    ballGrad.addColorStop(1, '#a78bfa');
+    ctx.fillStyle = ballGrad;
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function endGame(won) {
+    state = 'over';
+    cancelAnimationFrame(raf);
+    draw();
+    const ov = document.getElementById('overlay');
+    ov.innerHTML = `
+      <h2>${won ? '🎉 You Win!' : 'Game Over'}</h2>
+      <p>Score: ${score}</p>
+      <button id="btn">Play Again</button>
+    `;
+    ov.style.display = 'flex';
+    document.getElementById('btn').addEventListener('click', startGame);
+  }
+
+  // Input
+  document.addEventListener('keydown', e => {
+    keys[e.key] = true;
+    if (e.key === 'p' || e.key === 'P') {
+      if (state === 'playing') {
+        state = 'paused';
+        cancelAnimationFrame(raf);
+        const ov = document.getElementById('overlay');
+        ov.innerHTML = `<h2>Paused</h2><p>Press P to resume</p>`;
+        ov.style.display = 'flex';
+      } else if (state === 'paused') {
+        state = 'playing';
+        document.getElementById('overlay').style.display = 'none';
+        raf = requestAnimationFrame(gameLoop);
+      }
+    }
+    if (['ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  });
+  document.addEventListener('keyup',  e => { keys[e.key] = false; });
+
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    mouseX = (e.clientX - rect.left) * scaleX;
+  });
+
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    mouseX = (e.touches[0].clientX - rect.left) * scaleX;
+  }, {passive: false});
+
+  document.getElementById('left-btn').addEventListener('mousedown',  () => touchLeft  = true);
+  document.getElementById('left-btn').addEventListener('mouseup',    () => touchLeft  = false);
+  document.getElementById('left-btn').addEventListener('touchstart', () => touchLeft  = true,  {passive:true});
+  document.getElementById('left-btn').addEventListener('touchend',   () => touchLeft  = false, {passive:true});
+  document.getElementById('right-btn').addEventListener('mousedown',  () => touchRight = true);
+  document.getElementById('right-btn').addEventListener('mouseup',    () => touchRight = false);
+  document.getElementById('right-btn').addEventListener('touchstart', () => touchRight = true,  {passive:true});
+  document.getElementById('right-btn').addEventListener('touchend',   () => touchRight = false, {passive:true});
+
+  document.getElementById('btn').addEventListener('click', startGame);
+
+  // Draw title screen
+  ctx.fillStyle = '#12122a';
+  ctx.fillRect(0, 0, W, H);
+</script>
+</body>
+</html>

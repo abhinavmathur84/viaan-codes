@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tic-Tac-Toe – Viaan's Games</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f1a;
+      color: #e0e0f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    nav {
+      width: 100%;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #1a1a3e;
+      border-bottom: 1px solid #2e2e50;
+    }
+
+    nav a { color: #a78bfa; text-decoration: none; font-weight: 600; font-size: 0.95rem; }
+    nav a:hover { text-decoration: underline; }
+    nav span { color: #475569; }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      margin: 32px 0 6px;
+      background: linear-gradient(135deg, #a78bfa, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .status {
+      font-size: 1.05rem;
+      color: #94a3b8;
+      margin-bottom: 24px;
+      min-height: 1.5rem;
+      text-align: center;
+    }
+
+    .status strong { color: #f1f5f9; }
+
+    .scoreboard {
+      display: flex;
+      gap: 32px;
+      margin-bottom: 28px;
+      background: #1e1e36;
+      border: 1px solid #2e2e50;
+      border-radius: 12px;
+      padding: 16px 32px;
+    }
+
+    .score-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .score-item .label { font-size: 0.78rem; color: #64748b; letter-spacing: 1px; text-transform: uppercase; }
+    .score-item .val   { font-size: 1.8rem; font-weight: 800; color: #f1f5f9; }
+    .score-item.x .val { color: #60a5fa; }
+    .score-item.o .val { color: #f472b6; }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 120px);
+      grid-template-rows:    repeat(3, 120px);
+      gap: 8px;
+    }
+
+    .cell {
+      background: #1e1e36;
+      border: 2px solid #2e2e50;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      user-select: none;
+    }
+
+    .cell:hover:not(.taken) { background: #2a2a50; border-color: #6366f1; }
+    .cell.taken { cursor: default; }
+    .cell.x-mark { color: #60a5fa; }
+    .cell.o-mark { color: #f472b6; }
+    .cell.winner-cell { background: #1e2f5c; border-color: #6366f1; }
+
+    .mode-toggle {
+      display: flex;
+      gap: 10px;
+      margin: 28px 0 0;
+    }
+
+    .mode-btn {
+      background: #1e1e36;
+      border: 2px solid #2e2e50;
+      color: #94a3b8;
+      border-radius: 8px;
+      padding: 8px 20px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .mode-btn.active {
+      border-color: #6366f1;
+      color: #a78bfa;
+    }
+
+    button.restart {
+      margin-top: 20px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 32px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button.restart:hover { opacity: 0.85; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="index.html">← All Games</a>
+  <span>/</span>
+  <span>Tic-Tac-Toe</span>
+</nav>
+
+<h1>⭕ Tic-Tac-Toe</h1>
+
+<div class="scoreboard">
+  <div class="score-item x"><div class="label">You (X)</div><div class="val" id="sx">0</div></div>
+  <div class="score-item">  <div class="label">Draws</div><div class="val" id="sd">0</div></div>
+  <div class="score-item o"><div class="label" id="o-label">CPU (O)</div><div class="val" id="so">0</div></div>
+</div>
+
+<div class="status" id="status">Your turn</div>
+
+<div class="board" id="board">
+  <div class="cell" data-i="0"></div>
+  <div class="cell" data-i="1"></div>
+  <div class="cell" data-i="2"></div>
+  <div class="cell" data-i="3"></div>
+  <div class="cell" data-i="4"></div>
+  <div class="cell" data-i="5"></div>
+  <div class="cell" data-i="6"></div>
+  <div class="cell" data-i="7"></div>
+  <div class="cell" data-i="8"></div>
+</div>
+
+<div class="mode-toggle">
+  <button class="mode-btn active" id="btn-cpu" onclick="setMode('cpu')">vs Computer</button>
+  <button class="mode-btn"        id="btn-2p"  onclick="setMode('2p')">2 Players</button>
+</div>
+
+<button class="restart" onclick="newGame()">New Game</button>
+
+<script>
+  const WINS = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  let board, current, gameOver, mode, scores;
+
+  function init() {
+    board    = Array(9).fill(null);
+    current  = 'X';
+    gameOver = false;
+    mode     = 'cpu';
+    scores   = {X:0, O:0, D:0};
+    renderBoard();
+    setStatus('Your turn');
+  }
+
+  function setMode(m) {
+    mode = m;
+    document.getElementById('btn-cpu').classList.toggle('active', m === 'cpu');
+    document.getElementById('btn-2p').classList.toggle('active',  m === '2p');
+    document.getElementById('o-label').textContent = m === 'cpu' ? 'CPU (O)' : 'P2 (O)';
+    newGame();
+  }
+
+  function newGame() {
+    board    = Array(9).fill(null);
+    current  = 'X';
+    gameOver = false;
+    renderBoard();
+    setStatus('Your turn');
+  }
+
+  function renderBoard() {
+    document.querySelectorAll('.cell').forEach((cell, i) => {
+      cell.textContent = board[i] === 'X' ? '✕' : board[i] === 'O' ? '○' : '';
+      cell.className = 'cell' + (board[i] ? ' taken ' + board[i].toLowerCase() + '-mark' : '');
+    });
+  }
+
+  function setStatus(msg) {
+    document.getElementById('status').innerHTML = msg;
+  }
+
+  function checkWinner(b) {
+    for (const [a,c,d] of WINS) {
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return {player: b[a], line: [a,c,d]};
+    }
+    if (b.every(v => v)) return {player: 'draw'};
+    return null;
+  }
+
+  function handleClick(i) {
+    if (gameOver || board[i]) return;
+    if (mode === 'cpu' && current === 'O') return;
+
+    board[i] = current;
+    renderBoard();
+
+    const result = checkWinner(board);
+    if (result) return finish(result);
+
+    current = current === 'X' ? 'O' : 'X';
+
+    if (mode === 'cpu' && current === 'O') {
+      setStatus('Computer is thinking…');
+      setTimeout(cpuMove, 350);
+    } else {
+      setStatus(mode === 'cpu' ? 'Your turn' : `<strong>${current}</strong>'s turn`);
+    }
+  }
+
+  function cpuMove() {
+    const move = bestMove(board);
+    board[move] = 'O';
+    renderBoard();
+    const result = checkWinner(board);
+    if (result) return finish(result);
+    current = 'X';
+    setStatus('Your turn');
+  }
+
+  function finish(result) {
+    gameOver = true;
+    if (result.player === 'draw') {
+      scores.D++;
+      document.getElementById('sd').textContent = scores.D;
+      setStatus('Draw! 🤝');
+    } else {
+      if (result.player === 'X') scores.X++;
+      else scores.O++;
+      document.getElementById('sx').textContent = scores.X;
+      document.getElementById('so').textContent = scores.O;
+      result.line.forEach(i => {
+        const c = document.querySelectorAll('.cell')[i];
+        c.classList.add('winner-cell');
+      });
+      const winner = mode === 'cpu'
+        ? (result.player === 'X' ? '🎉 You win!' : '🤖 Computer wins!')
+        : `🎉 Player ${result.player} wins!`;
+      setStatus(winner);
+    }
+  }
+
+  // Minimax AI
+  function bestMove(b) {
+    let best = -Infinity, move = -1;
+    for (let i = 0; i < 9; i++) {
+      if (!b[i]) {
+        b[i] = 'O';
+        const v = minimax(b, 0, false);
+        b[i] = null;
+        if (v > best) { best = v; move = i; }
+      }
+    }
+    return move;
+  }
+
+  function minimax(b, depth, isMax) {
+    const r = checkWinner(b);
+    if (r) {
+      if (r.player === 'O') return 10 - depth;
+      if (r.player === 'X') return depth - 10;
+      return 0;
+    }
+    if (isMax) {
+      let best = -Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (!b[i]) { b[i] = 'O'; best = Math.max(best, minimax(b, depth+1, false)); b[i] = null; }
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (!b[i]) { b[i] = 'X'; best = Math.min(best, minimax(b, depth+1, true)); b[i] = null; }
+      }
+      return best;
+    }
+  }
+
+  document.querySelectorAll('.cell').forEach(cell => {
+    cell.addEventListener('click', () => handleClick(+cell.dataset.i));
+  });
+
+  init();
+</script>
+</body>
+</html>
